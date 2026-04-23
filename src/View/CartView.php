@@ -10,7 +10,7 @@ use Raketa\BackendTestTask\Repository\ProductRepository;
 readonly class CartView
 {
     public function __construct(
-        private ProductRepository $productRepository
+        private ProductRepository $productRepository,
     ) {
     }
 
@@ -30,29 +30,48 @@ readonly class CartView
             'payment_method' => $cart->getPaymentMethod(),
         ];
 
-        $total = 0;
+        $items = $cart->getItems();
+        $productMap = $this->productRepository->getByUuids(
+            array_map(static fn ($item): string => $item->getProductUuid(), $items),
+        );
+
+        $totalMinor = 0;
         $data['items'] = [];
-        foreach ($cart->getItems() as $item) {
-            $total += $item->getPrice() * $item->getQuantity();
-            $product = $this->productRepository->getByUuid($item->getProductUuid());
+        foreach ($items as $item) {
+            $itemPriceMinor = $this->toMinor($item->getPrice());
+            $itemTotalMinor = $itemPriceMinor * $item->getQuantity();
+            $totalMinor += $itemTotalMinor;
+            $product = $productMap[$item->getProductUuid()] ?? null;
 
             $data['items'][] = [
                 'uuid' => $item->getUuid(),
-                'price' => $item->getPrice(),
-                'total' => $total,
+                'price' => $this->fromMinor($itemPriceMinor),
+                'total' => $this->fromMinor($itemTotalMinor),
                 'quantity' => $item->getQuantity(),
-                'product' => [
+                'product' => $product ? [
                     'id' => $product->getId(),
                     'uuid' => $product->getUuid(),
                     'name' => $product->getName(),
                     'thumbnail' => $product->getThumbnail(),
                     'price' => $product->getPrice(),
-                ],
+                ] : null,
             ];
         }
 
-        $data['total'] = $total;
+        $data['total'] = $this->fromMinor($totalMinor);
 
         return $data;
+    }
+
+    private function toMinor(string $value): int
+    {
+        $normalized = number_format((float)$value, 2, '.', '');
+
+        return (int)str_replace('.', '', $normalized);
+    }
+
+    private function fromMinor(int $minor): string
+    {
+        return number_format($minor / 100, 2, '.', '');
     }
 }

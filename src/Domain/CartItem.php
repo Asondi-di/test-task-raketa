@@ -9,7 +9,7 @@ final readonly class CartItem
     public function __construct(
         public string $uuid,
         public string $productUuid,
-        public float $price,
+        public string $price,
         public int $quantity,
     ) {
     }
@@ -24,7 +24,7 @@ final readonly class CartItem
         return $this->productUuid;
     }
 
-    public function getPrice(): float
+    public function getPrice(): string
     {
         return $this->price;
     }

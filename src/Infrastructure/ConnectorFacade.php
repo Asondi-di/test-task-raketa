@@ -5,23 +5,13 @@ declare(strict_types = 1);
 namespace Raketa\BackendTestTask\Infrastructure;
 
 use Redis;
-use RedisException;
 
 class ConnectorFacade
 {
-    public string $host;
-    public int $port = 6379;
-    public ?string $password = null;
-    public ?int $dbindex = null;
+    protected Connector $connector;
 
-    public $connector;
-
-    public function __construct($host, $port, $password, $dbindex)
+    public function __construct(private RedisConnectionConfig $config)
     {
-        $this->host = $host;
-        $this->port = $port;
-        $this->password = $password;
-        $this->dbindex = $dbindex;
     }
 
     protected function build(): void
@@ -29,20 +19,28 @@ class ConnectorFacade
         $redis = new Redis();
 
         try {
-            $isConnected = $redis->isConnected();
-            if (! $isConnected && $redis->ping('Pong')) {
-                $isConnected = $redis->connect(
-                    $this->host,
-                    $this->port,
-                );
+            $connected = $redis->connect($this->config->host, $this->config->port);
+            if (! $connected) {
+                throw new ConnectorException('Redis connect failed');
             }
-        } catch (RedisException) {
-        }
 
-        if ($isConnected) {
-            $redis->auth($this->password);
-            $redis->select($this->dbindex);
+            if ($this->config->password !== null && $this->config->password !== '') {
+                if (! $redis->auth($this->config->password)) {
+                    throw new ConnectorException('Redis auth failed');
+                }
+            }
+
+            if ($this->config->dbindex !== null && ! $redis->select($this->config->dbindex)) {
+                throw new ConnectorException('Redis select db failed');
+            }
+
+            if ($redis->ping() === false) {
+                throw new ConnectorException('Redis ping failed');
+            }
+
             $this->connector = new Connector($redis);
+        } catch (\Throwable $e) {
+            throw new ConnectorException('Redis bootstrap failed', (int)$e->getCode(), $e);
         }
     }
 }
